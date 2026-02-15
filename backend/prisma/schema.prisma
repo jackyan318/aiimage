@@ -1,0 +1,123 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// 用户表
+model User {
+  id            String        @id @default(uuid())
+  email         String        @unique
+  passwordHash  String        @map("password_hash")
+  nickname      String?
+  avatarUrl     String?       @map("avatar_url")
+  provider      String        @default("email") // email, google, wechat
+  providerId    String?       @map("provider_id")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  generations   Generation[]
+  payments      Payment[]
+  quota         Quota?
+
+  @@map("users")
+}
+
+// 生成记录表
+model Generation {
+  id            String        @id @default(uuid())
+  userId        String        @map("user_id")
+  type          String        // avatar, meme
+  style         String?       // cartoon, realistic, anime, etc.
+  prompt        String
+  negativePrompt String?      @map("negative_prompt")
+  params        Json?         // 生成参数
+  resultUrl     String?       @map("result_url")
+  thumbnailUrl  String?       @map("thumbnail_url")
+  status        String        @default("pending") // pending, processing, completed, failed
+  errorMessage  String?       @map("error_message")
+  processingTime Int?         @map("processing_time") // 毫秒
+  createdAt     DateTime      @default(now()) @map("created_at")
+  completedAt   DateTime?     @map("completed_at")
+
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status])
+  @@map("generations")
+}
+
+// 支付记录表
+model Payment {
+  id            String        @id @default(uuid())
+  userId        String        @map("user_id")
+  orderNo       String        @unique @map("order_no")
+  amount        Decimal       @db.Decimal(10, 2)
+  currency      String        @default("USD")
+  status        String        @default("pending") // pending, paid, failed, refunded
+  paymentMethod String?       @map("payment_method") // stripe, wechat, alipay
+  paymentId     String?       @map("payment_id") // 第三方支付ID
+  planType      String        @map("plan_type") // single, unlimited
+  paidAt        DateTime?     @map("paid_at")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status])
+  @@map("payments")
+}
+
+// 配额表
+model Quota {
+  id            String        @id @default(uuid())
+  userId        String        @unique @map("user_id")
+  remaining     Int           @default(0) // 剩余次数，-1表示无限
+  planType      String        @default("free") // free, single, unlimited
+  expiresAt     DateTime?     @map("expires_at")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("quota")
+}
+
+// 模板表
+model Template {
+  id            String        @id @default(uuid())
+  name          String
+  category      String        // avatar, meme
+  description   String?
+  previewUrl    String        @map("preview_url")
+  config        Json          // 模板配置参数
+  isActive      Boolean       @default(true) @map("is_active")
+  sortOrder     Int           @default(0) @map("sort_order")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  @@index([category])
+  @@index([isActive])
+  @@map("templates")
+}
+
+// 风格表
+model Style {
+  id            String        @id @default(uuid())
+  name          String
+  displayName   String        @map("display_name")
+  description   String?
+  previewUrl    String?       @map("preview_url")
+  promptPrefix  String        @map("prompt_prefix")
+  negativePrompt String?      @map("negative_prompt")
+  isActive      Boolean       @default(true) @map("is_active")
+  sortOrder     Int           @default(0) @map("sort_order")
+  createdAt     DateTime      @default(now()) @map("created_at")
+
+  @@index([isActive])
+  @@map("styles")
+}
